@@ -1,0 +1,188 @@
+//*****************************************/
+// Universidad del Valle de Guatemala 
+// BE3029 - Electrónica Digital 2
+// Abby Barrios 23137
+// 25/07/2025
+// Laboratorio 2 - GPIO
+// MCU: ESP32 dev kit 1.0
+//*****************************************/
+
+//*****************************************/
+// Librerías
+//*****************************************/
+#include <Arduino.h>
+#include <stdint.h>
+
+//*****************************************/
+//Definiciones
+//*****************************************/
+//Defino leds o salidas
+#define LEDB 19 //Led blanco
+#define LEDV 18 //Led verde
+#define LEDR 21 //Led rojo
+#define LEDA 2 //Led amarillo
+//Defino botones o entradas
+#define BTN_I 5 //Botón de incremento PULLUP
+#define BTN_D 4 //Botón de decremento PULLDOWN
+#define BTN_M 15 //Botón de modo
+#define AntiR 200 //Tiempo en ms para el anti rebote 
+
+//*****************************************/
+// Variables globales
+//*****************************************/
+bool ModoBinario = false; // false: década (0-9), true: binario (0-15)
+uint8_t contador = 0; // Valor del contador 
+uint8_t Valor_contador = 0; // Valor de salida en los LEDS 
+
+const unsigned long debounceDelay = AntiR;
+unsigned long lastDebounceTimeMode = 0;
+uint8_t lastReadingMode = HIGH;
+uint8_t stateMode = HIGH;
+
+unsigned long lastDebounceTimeInc = 0;
+uint8_t lastReadingInc = HIGH;
+uint8_t stateInc = HIGH;
+
+unsigned long lastDebounceTimeDec = 0;
+uint8_t lastReadingDec = HIGH;
+uint8_t stateDec = HIGH;
+
+// MODO DÉCADA (0-9)
+const int Contador_Decada[10][4] = {
+  {LOW, LOW, LOW, LOW},  // 0
+  {HIGH, LOW, LOW, LOW}, // 1
+  {LOW, HIGH, LOW, LOW}, // 2
+  {LOW, LOW, HIGH, LOW}, // 3
+  {LOW, LOW, LOW, HIGH}, // 4
+  {HIGH, LOW, LOW, LOW}, // Repite 1
+  {LOW, HIGH, LOW, LOW}, // Repite 2
+  {LOW, LOW, HIGH, LOW}, // Repite 3
+  {LOW, LOW, LOW, HIGH}, // Repite 4
+  {HIGH, LOW, LOW, LOW}  // Reinicia
+};
+
+//*****************************************/
+// Prototipos de funciones
+//*****************************************/
+void Cambiar_Modo(); //Cambia de binario a décadas
+void incremento(); // INCREMENTA
+void decremento(); //DECREMENTA
+void Actualizar_LED(int valor); //Salida en LEDs
+
+//*****************************************/
+// Configuración
+//*****************************************/
+void setup() {
+  //Botones como entradas
+  pinMode(BTN_M, INPUT);
+  pinMode(BTN_I, INPUT_PULLUP);
+  pinMode(BTN_D, INPUT_PULLDOWN);
+
+  //LEDs como salidas
+  pinMode(LEDA, OUTPUT);
+  pinMode(LEDB, OUTPUT);
+  pinMode(LEDV, OUTPUT);
+  pinMode(LEDR, OUTPUT);
+
+  //Muestra el valor inicial
+  Actualizar_LED(contador);
+}
+
+//*****************************************/
+// Loop principal
+//*****************************************/
+void loop() {
+  // CAMBIO DE MODO
+  int readingMode = digitalRead(BTN_M);
+  if (readingMode != lastReadingMode) {
+    lastDebounceTimeMode = millis();
+  }
+  if ((millis() - lastDebounceTimeMode) > debounceDelay) {
+    if (readingMode != stateMode) {
+      stateMode = readingMode;
+      if (stateMode == LOW) Cambiar_Modo();
+    }
+  }
+  lastReadingMode = readingMode;
+
+  // INCREMENTO
+  int readingInc = digitalRead(BTN_I);
+  if (readingInc != lastReadingInc) {
+    lastDebounceTimeInc = millis();
+  }
+  if ((millis() - lastDebounceTimeInc) > debounceDelay) {
+    if (readingInc != stateInc) {
+      stateInc = readingInc;
+      if (stateInc == LOW) incremento();
+    }
+  }
+  lastReadingInc = readingInc;
+
+  // DECREMENTO
+  int readingDec = digitalRead(BTN_D);
+  if (readingDec != lastReadingDec) {
+    lastDebounceTimeDec = millis();
+  }
+  if ((millis() - lastDebounceTimeDec) > debounceDelay) {
+    if (readingDec != stateDec) {
+      stateDec = readingDec;
+      if (stateDec == LOW) decremento();
+    }
+  }
+  lastReadingDec = readingDec;
+
+  Actualizar_LED(Valor_contador); //Actauliza los LEDs cuando hay cambios en valor de contador
+}
+
+//*****************************************/
+// Funciones
+//*****************************************/
+void Cambiar_Modo() {
+  ModoBinario = !ModoBinario; //Invierte el modo
+  //Valor del contador según el modo
+  if (ModoBinario && contador > 15) contador = 15;
+  if (!ModoBinario && contador > 9) contador = 9;
+  Valor_contador = contador;
+}
+
+//Incremento de contador según el modo
+void incremento() {
+  if (ModoBinario) {
+    contador++;
+    if (contador > 15) contador = 0;
+  } else {
+    contador++;
+    if (contador > 9) contador = 0;
+  }
+  Valor_contador = contador;
+}
+
+//Decremento de contador 
+void decremento() {
+  if (ModoBinario) {
+    contador--;
+    if (contador < 0) contador = 0;
+  } else {
+    contador--;
+    if (contador < 0) contador = 0;
+  }
+  Valor_contador = contador;
+}
+
+//Valor del contador en los LEDs
+void Actualizar_LED(int valor) {
+  if (ModoBinario) {
+    //Cada bit es un led BINARIO
+    digitalWrite(LEDA, (valor & 0x01) ? HIGH : LOW);
+    digitalWrite(LEDB, (valor & 0x02) ? HIGH : LOW);
+    digitalWrite(LEDV, (valor & 0x04) ? HIGH : LOW);
+    digitalWrite(LEDR, (valor & 0x08) ? HIGH : LOW);
+  } else {
+    //Matriz para mostrar patrón DÉCADA
+    int digito = valor % 10;
+    digitalWrite(LEDA, Contador_Decada[digito][0]);
+    digitalWrite(LEDB, Contador_Decada[digito][1]);
+    digitalWrite(LEDV, Contador_Decada[digito][2]);
+    digitalWrite(LEDR, Contador_Decada[digito][3]);
+  }
+}
